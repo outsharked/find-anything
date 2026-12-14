@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- **Photo keywords and captions are searchable** — images now index their XMP and IPTC descriptive metadata, not just EXIF: keywords (`dc:subject`, IPTC Keywords), captions (`dc:description`, IPTC Caption-Abstract), titles, headlines and places (sublocation, city, state, country). These are what photo managers, taggers and AI tagging tools write, and what people search photos for. XMP is read from JPEG APP1 segments, PNG `iTXt` chunks and (TIFF, WebP, HEIC…) the first 4 MB of the file; IPTC from JPEG APP13. Values from both are merged and de-duplicated into `[IMAGE:keywords]`, `[IMAGE:description]`, `[IMAGE:title]`, `[IMAGE:headline]` and `[IMAGE:location]` tags at the front of the metadata line. `SCANNER_VERSION` is now 9: run `find-scan --upgrade` (or `find-scan <photo dir>` for one folder) to re-read photos already indexed.
+- **`respect_gitignore` scan option** — `[scan] respect_gitignore = true` (default `false`) makes the walker skip files and directories matched by `.gitignore` files (nested ones, `.git/info/exclude`, negation patterns) inside git repositories, so build output, databases and other untracked data stay out of the index without per-project excludes. Applies only within a repo (a stray `.gitignore` elsewhere is ignored); nested repos and submodules use their own rules; scanning a subdirectory still honours the enclosing repo's ignore files. Can also be set per directory in `.index`. Both `find-scan` and `find-watch` share the walker; the global `core.excludesFile` is not read.
+
 ### Fixed
 
 - **Sustained disk I/O and CPU on large indexes.** The stats cache did a full rebuild over every source DB each time the archive queue drained, so busy clients kept the server re-scanning tens of GB (about 1 TB/day of reads on a 51 GB index). Post-archive rebuilds are now limited to once per hour; a rebuild skipped by the throttle runs as a trailing rebuild once the window passes, and a rebuild that is still running (or bailed out early) also counts toward the throttle. The daily rebuild and `?refresh=true` are unchanged.

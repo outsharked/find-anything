@@ -74,7 +74,7 @@ find-anything is a two-process system:
 - **`find-server`** — receives batches, stores them, and serves search queries
 
 A shared **`find-common`** crate contains API types, config structs, and all
-content extractors (text, PDF, image EXIF, audio metadata, archive).
+content extractors (text, PDF, image EXIF/XMP/IPTC, audio metadata, archive).
 
 The **web UI** is a SvelteKit app in `web/` that talks to the server via a
 proxy that injects the bearer token.
@@ -306,7 +306,7 @@ token, insufficient scope.
 |------|---------|
 | `crates/common/src/api.rs` | All HTTP request/response types |
 | `crates/common/src/config.rs` | Client + server config structs |
-| `crates/extract-types/src/index_line.rs` | `IndexLine`, `SCANNER_VERSION` (currently 7) |
+| `crates/extract-types/src/index_line.rs` | `IndexLine`, `SCANNER_VERSION` (currently 9) |
 | `crates/extract-types/src/extractor_config.rs` | `ExtractorConfig` (max_content_kb, ffprobe_path, etc.) |
 | `crates/content-store/src/store.rs` | `ContentStore` trait |
 | `crates/content-store/src/sqlite_store/mod.rs` | `SqliteContentStore` — blobs.db implementation |
