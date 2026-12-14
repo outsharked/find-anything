@@ -209,25 +209,39 @@ async fn run_index_upload(
 ///
 /// Search order:
 /// 1. Same directory as the current executable (production: binaries co-located).
-/// 2. Parent of that directory (tests: binary is in `target/debug/deps/`, but
-///    `find-scan` is built into `target/debug/`).
+/// 2. Inside a cargo target directory (tests), the profile directory where
+///    `find-scan` is built — see [`cargo_profile_dir`].
 /// 3. Fall back to `"find-scan"` and let the OS PATH resolve it.
 fn resolve_find_scan() -> String {
+    let name = if cfg!(windows) { "find-scan.exe" } else { "find-scan" };
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let candidate = dir.join("find-scan");
+            let candidate = dir.join(name);
             if candidate.exists() {
                 return candidate.to_string_lossy().into_owned();
             }
-            if let Some(parent) = dir.parent() {
-                let candidate = parent.join("find-scan");
-                if candidate.exists() {
-                    return candidate.to_string_lossy().into_owned();
-                }
+        }
+        if let Some(profile) = cargo_profile_dir(&exe) {
+            let candidate = profile.join(name);
+            if candidate.exists() {
+                return candidate.to_string_lossy().into_owned();
             }
         }
     }
     "find-scan".to_string()
+}
+
+/// For an executable cargo built as a test, the profile directory
+/// (`target/debug`) that holds the workspace's binaries: the parent of the
+/// nearest `deps` (older cargo: `target/debug/deps/<test>`) or `build`
+/// (cargo's newer build-dir layout: `target/debug/build/<pkg>/<hash>/out/<test>`)
+/// ancestor. `None` outside a cargo target directory.
+pub fn cargo_profile_dir(exe: &Path) -> Option<PathBuf> {
+    exe.ancestors()
+        .skip(1)
+        .find(|a| matches!(a.file_name().and_then(|n| n.to_str()), Some("deps" | "build")))
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
 }
 
 /// Render a `&[String]` as a TOML inline array: `["a", "b"]`.
@@ -322,5 +336,29 @@ pub async fn start_cleanup_task(data_dir: PathBuf) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cargo_profile_dir;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn cargo_profile_dir_handles_both_cargo_layouts() {
+        // Older cargo: target/debug/deps/<test>.
+        assert_eq!(
+            cargo_profile_dir(Path::new("/w/target/debug/deps/iwork-2aa1")),
+            Some(PathBuf::from("/w/target/debug"))
+        );
+        // Newer build-dir layout: target/debug/build/<pkg>/<hash>/out/<test>.
+        assert_eq!(
+            cargo_profile_dir(Path::new(
+                "/w/target/debug/build/find-client/9548887f/out/iwork-9548887f"
+            )),
+            Some(PathBuf::from("/w/target/debug"))
+        );
+        // An installed binary is not in a target directory.
+        assert_eq!(cargo_profile_dir(Path::new("/usr/local/bin/find-server")), None);
     }
 }

@@ -10,18 +10,15 @@ use find_common::api::FileRecord;
 use std::path::{Path, PathBuf};
 
 /// Resolve the `find-scan` binary the same way the server's own upload
-/// delegation does (`crates/server/src/upload.rs::resolve_find_scan`): the
-/// test binary lives in `target/debug/deps/`, but `find-scan` is built into
-/// `target/debug/` (its parent).
+/// delegation does (`crates/server/src/upload.rs::resolve_find_scan`): it is
+/// built into the cargo profile directory (`target/debug/`), wherever cargo
+/// put this test binary below it.
 fn find_scan_binary() -> PathBuf {
     let name = if cfg!(windows) { "find-scan.exe" } else { "find-scan" };
     let exe = std::env::current_exe().expect("current_exe");
-    let deps_dir = exe.parent().expect("deps dir");
-    let candidate = deps_dir.join(name);
-    if candidate.exists() {
-        return candidate;
-    }
-    deps_dir.parent().expect("target/debug dir").join(name)
+    find_server::cargo_profile_dir(&exe)
+        .expect("test binary is inside a cargo target directory")
+        .join(name)
 }
 
 /// Run `find-scan --config <config_path> [extra_arg]` and assert success.
