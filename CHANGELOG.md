@@ -18,6 +18,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - **Sustained disk I/O and CPU on large indexes.** The stats cache did a full rebuild over every source DB each time the archive queue drained, so busy clients kept the server re-scanning tens of GB (about 1 TB/day of reads on a 51 GB index). Post-archive rebuilds are now limited to once per hour; a rebuild skipped by the throttle runs as a trailing rebuild once the window passes, and a rebuild that is still running (or bailed out early) also counts toward the throttle. The daily rebuild and `?refresh=true` are unchanged.
 - `files_pending_content` pages through file hashes in index order (no long-lived read transaction on the source DB) and checks the content store in batches (new `ContentStore::missing_keys`). `blob_exists` now uses `EXISTS` rather than counting every chunk of a blob.
+- **Tests couldn't find `find-scan` under newer cargo** — cargo 1.100 puts test binaries in `target/debug/build/<pkg>/<hash>/out/` rather than `target/debug/deps/`, so the server's "next to me, or one level up" lookup missed `target/debug/find-scan` when run from a test, and the `server_only` upload test failed. The lookup now finds the cargo profile directory above the nearest `deps` or `build` directory. Installed servers are unaffected: `find-scan` is still found next to `find-server`.
 
 ---
 

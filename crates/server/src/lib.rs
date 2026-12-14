@@ -7,6 +7,8 @@ pub(crate) mod normalize;
 pub(crate) mod routes;
 pub(crate) mod stats_cache;
 pub(crate) mod upload;
+/// Used by the integration tests to find `find-scan` the way uploads do.
+pub use upload::cargo_profile_dir;
 pub(crate) mod worker;
 
 use std::path::{Path, PathBuf};
