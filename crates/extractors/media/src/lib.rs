@@ -4,6 +4,8 @@ use std::path::Path;
 
 use find_extract_types::{IndexLine, LINE_METADATA};
 use find_extract_types::ExtractorConfig;
+
+mod photo_meta;
 use tracing::warn;
 
 #[derive(serde::Deserialize, Default)]
@@ -202,7 +204,11 @@ fn extract_image(path: &Path) -> anyhow::Result<Vec<IndexLine>> {
     let file = File::open(path)?;
     let mut bufreader = BufReader::new(file);
 
-    let parts: Vec<String> = match exif::Reader::new().read_from_container(&mut bufreader) {
+    // Keywords, captions, titles and places (XMP / IPTC): what people actually search photos
+    // for. They lead the metadata line, ahead of camera data.
+    let described = photo_meta::read(path).parts();
+
+    let mut parts: Vec<String> = match exif::Reader::new().read_from_container(&mut bufreader) {
         Ok(exif) => exif.fields()
             .filter_map(|field| {
                 let tag = field.tag.to_string();
@@ -218,6 +224,7 @@ fn extract_image(path: &Path) -> anyhow::Result<Vec<IndexLine>> {
     };
 
     if !parts.is_empty() {
+        parts.splice(0..0, described);
         return Ok(vec![IndexLine {
             archive_path: None,
             line_number: LINE_METADATA,
@@ -226,7 +233,8 @@ fn extract_image(path: &Path) -> anyhow::Result<Vec<IndexLine>> {
     }
 
     // Fallback: read native image header for basic dimensions/color info.
-    if let Some(parts) = extract_image_basic_parts(path) {
+    if let Some(mut parts) = extract_image_basic_parts(path) {
+        parts.splice(0..0, described);
         return Ok(vec![IndexLine {
             archive_path: None,
             line_number: LINE_METADATA,
@@ -234,10 +242,15 @@ fn extract_image(path: &Path) -> anyhow::Result<Vec<IndexLine>> {
         }]);
     }
 
+    let content = if described.is_empty() {
+        "[IMAGE] no metadata available".to_string()
+    } else {
+        described.join(" ")
+    };
     Ok(vec![IndexLine {
         archive_path: None,
         line_number: LINE_METADATA,
-        content: "[IMAGE] no metadata available".to_string(),
+        content,
     }])
 }
 
@@ -782,6 +795,17 @@ mod tests {
     /// Generated with Pillow: `img.save(path, exif=exif)`.
     static EXIF_JPEG: &[u8] = include_bytes!("../testdata/exif_sample.jpg");
 
+    /// 16x12 JPEG tagged by exiftool 13.50 the way photo managers do: XMP dc:subject,
+    /// dc:description and photoshop:City, the same in IPTC (UTF-8), plus EXIF Make:
+    /// `exiftool -charset iptc=UTF8 -IPTC:Keywords=tram '-IPTC:Keywords=Fish & Chips'
+    /// -XMP-dc:Subject=… -XMP-dc:Description=… -IPTC:Caption-Abstract=…
+    /// -XMP-photoshop:City=Lisbon -IPTC:City=Lisbon -EXIF:Make=TestCam`
+    static XMP_IPTC_JPEG: &[u8] = include_bytes!("../testdata/xmp_iptc_sample.jpg");
+
+    /// 16x12 PNG with XMP (dc:subject tram, street; dc:description) in an iTXt chunk,
+    /// written by exiftool 13.50.
+    static XMP_PNG: &[u8] = include_bytes!("../testdata/xmp_sample.png");
+
     // ── Test helpers ──────────────────────────────────────────────────────────
 
     fn write_fixture(bytes: &[u8], suffix: &str) -> tempfile::NamedTempFile {
@@ -1127,6 +1151,28 @@ mod tests {
         let content = &lines[0].content;
         assert!(content.contains("Acme Corp"), "content: {content}");
         assert!(content.contains("Widget Camera X"), "content: {content}");
+    }
+
+    #[test]
+    fn jpeg_keywords_and_caption_lead_the_metadata_line() {
+        let f = write_fixture(XMP_IPTC_JPEG, ".jpg");
+        let lines = extract_image(f.path()).unwrap();
+        assert_eq!(lines.len(), 1, "image produces one metadata line, got: {lines:?}");
+        let content = &lines[0].content;
+        assert!(
+            content.starts_with("[IMAGE:keywords] tram, Fish & Chips [IMAGE:description] A yellow tram climbs a hill in Alfama. [IMAGE:location] Lisbon"),
+            "XMP and IPTC merged, ahead of EXIF: {content}"
+        );
+        assert!(content.contains("[EXIF:Make] \"TestCam\""), "EXIF still there: {content}");
+    }
+
+    #[test]
+    fn png_keywords_and_caption_are_extracted() {
+        let f = write_fixture(XMP_PNG, ".png");
+        let lines = extract_image(f.path()).unwrap();
+        let content = &lines[0].content;
+        assert!(content.starts_with("[IMAGE:keywords] tram, street [IMAGE:description] A tram in a PNG."), "{content}");
+        assert!(content.contains("[IMAGE:dimensions] 16x12"), "header fallback still there: {content}");
     }
 
     #[test]
