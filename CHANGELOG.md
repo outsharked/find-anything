@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+---
+
+## [0.10.0] - 2026-12-14
+
 ### Added
 
 - **Prometheus metrics** — `GET /api/v1/metrics/prometheus` (read-scope token) exposes `find_anything_files_changed_total{source,op}`, per-source file count, indexed bytes, database size, last-scan time, indexing errors and hot-file count, plus inbox depth, failed requests and content-store size. See the Monitoring section of the administration manual.
