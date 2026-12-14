@@ -21,6 +21,9 @@ tracing = { workspace = true }
 # Image EXIF
 kamadak-exif = "0.6"
 
+# Image XMP (keywords, captions)
+quick-xml = "0.42"
+
 # Audio metadata (tags + technical stream info)
 symphonia = { version = "0.6", default-features = false, features = [
     "mp3",     # MP3
